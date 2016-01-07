@@ -19,70 +19,75 @@ how it will be formatted.
 
 Basic Usage
 -----------
-You can define a dict or OrderedDict of fields whose keys are names of
-attributes or keys on the object to render, and whose values are a class that
-will format & return the value for that field.  This example has three fields:
+You can define a dict or OrderedDict of fields whose keys are names of attributes or keys on the object to render,
+and whose values are a class that will format & return the value for that field.
+This example has three fields:
 two are :class:`~fields.String` and one is a :class:`~fields.DateTime`,
-formatted as an RFC 822 date string (ISO 8601 is supported as well) ::
+formatted as an ISO 8601 datetime string (RFC 822 is supported as well):
 
-    from flask_restplus import Resource, fields, marshal_with
+.. code-block:: python
 
-    resource_fields = {
+    from flask_restplus import Resource, fields
+
+    model = api.model('Model', {
         'name': fields.String,
         'address': fields.String,
         'date_updated': fields.DateTime(dt_format='rfc822'),
-    }
+    })
 
+    @api.route('/todo')
     class Todo(Resource):
-        @marshal_with(resource_fields, envelope='resource')
+        @api.marshal_with(model, envelope='resource')
         def get(self, **kwargs):
             return db_get_todo()  # Some function that queries the db
 
 
 This example assumes that you have a custom database object (``todo``) that
-has attributes ``name``, ``address``, and ``date_updated``.  Any additional
-attributes on the object are considered private and won't be rendered in the
-output. An optional ``envelope`` keyword argument is specified to wrap the
-resulting output.
+has attributes ``name``, ``address``, and ``date_updated``.
+Any additional attributes on the object are considered private and won't be rendered in the output.
+An optional ``envelope`` keyword argument is specified to wrap the resulting output.
 
-The decorator :class:`marshal_with` is what actually takes your data object and
-applies the field filtering.  The marshalling can work on single objects,
-dicts, or lists of objects.
+The decorator :meth:`~Api.marshal_with` is what actually takes your data object and applies the field filtering.
+The marshalling can work on single objects, dicts, or lists of objects.
 
 .. note ::
 
-    :class:`marshal_with` is a convenience decorator, that is functionally
-    equivalent to ::
+    :func:`marshal_with` is a convenience decorator, that is functionally
+    equivalent to:
+
+    .. code-block:: python
 
         class Todo(Resource):
             def get(self, **kwargs):
-                return marshal(db_get_todo(), resource_fields), 200
+                return marshal(db_get_todo(), model), 200
+
+    The :meth:`@api.marshal_with <Api.marshal_with>` decorator add the swagger documentation ability.
 
 This explicit expression can be used to return HTTP status codes other than 200
-along with a successful response (see :func:`abort` for errors).
+along with a successful response (see :func:`~errors.abort` for errors).
 
 
 Renaming Attributes
 -------------------
 
-Often times your public facing field name is different from your internal field
-name. To configure this mapping, use the ``attribute`` keyword argument. ::
+Often times your public facing field name is different from your internal field name.
+To configure this mapping, use the ``attribute`` keyword argument. ::
 
-    fields = {
+    model = {
         'name': fields.String(attribute='private_name'),
         'address': fields.String,
     }
 
 A lambda (or any callable) can also be specified as the ``attribute`` ::
 
-    fields = {
+    model = {
         'name': fields.String(attribute=lambda x: x._private_name),
         'address': fields.String,
     }
 
 Nested properties can also be accessed with ``attribute``::
 
-    fields = {
+    model = {
         'name': fields.String(attribute='people_list.0.person_dictionary.name'),
         'address': fields.String,
     }
@@ -91,10 +96,12 @@ Nested properties can also be accessed with ``attribute``::
 Default Values
 --------------
 
-If for some reason your data object doesn't have an attribute in your fields
-list, you can specify a default value to return instead of ``None``. ::
+If for some reason your data object doesn't have an attribute in your fields list,
+you can specify a default value to return instead of :obj:`None`.
 
-    fields = {
+.. code-block:: python
+
+    model = {
         'name': fields.String(default='Anonymous User'),
         'address': fields.String,
     }
@@ -103,17 +110,19 @@ list, you can specify a default value to return instead of ``None``. ::
 Custom Fields & Multiple Values
 -------------------------------
 
-Sometimes you have your own custom formatting needs.  You can subclass the
-:class`fields.Raw` class and implement the format function.  This is especially
-useful when an attribute stores multiple pieces of information. e.g. a
-bit-field whose individual bits represent distinct values.  You can use fields
-to multiplex a single attribute to multiple output values.
+Sometimes you have your own custom formatting needs.
+You can subclass the :class:`fields.Raw` class and implement the format function.
+This is especially useful when an attribute stores multiple pieces of information.
+e.g. a bit-field whose individual bits represent distinct values.
+You can use fields to multiplex a single attribute to multiple output values.
 
 
 This example assumes that bit 1 in the ``flags`` attribute signifies a
-"Normal" or "Urgent" item, and bit 2 signifies "Read" or "Unread".  These
-items might be easy to store in a bitfield, but for a human readable output
-it's nice to convert them to seperate string fields. ::
+"Normal" or "Urgent" item, and bit 2 signifies "Read" or "Unread".
+These items might be easy to store in a bitfield,
+but for a human readable output it's nice to convert them to seperate string fields.
+
+.. code-block:: python
 
     class UrgentItem(fields.Raw):
         def format(self, value):
@@ -123,24 +132,27 @@ it's nice to convert them to seperate string fields. ::
         def format(self, value):
             return "Unread" if value & 0x02 else "Read"
 
-    fields = {
+    model = {
         'name': fields.String,
         'priority': UrgentItem(attribute='flags'),
         'status': UnreadItem(attribute='flags'),
     }
 
+
 Url & Other Concrete Fields
 ---------------------------
 
-Flask-RESTPlus includes a special field, :class:`fields.Url`, that synthesizes a
-uri for the resource that's being requested. This is also a good example of how
-to add data to your response that's not actually present on your data object.::
+Flask-RESTPlus includes a special field, :class:`fields.Url`,
+that synthesizes a uri for the resource that's being requested.
+This is also a good example of how to add data to your response that's not actually present on your data object.
+
+.. code-block:: python
 
     class RandomNumber(fields.Raw):
         def output(self, key, obj):
             return random.random()
 
-    fields = {
+    model = {
         'name': fields.String,
         # todo_resource is the endpoint name when you called api.add_resource()
         'uri': fields.Url('todo_resource'),
@@ -148,21 +160,25 @@ to add data to your response that's not actually present on your data object.::
     }
 
 
-By default :class:`fields.Url` returns a relative uri. To generate an absolute uri
-that includes the scheme, hostname and port, pass the keyword argument
-``absolute=True`` in the field declaration. To override the default scheme,
-pass the ``scheme`` keyword argument::
+By default :class:`fields.Url` returns a relative uri.
+To generate an absolute uri that includes the scheme, hostname and port,
+pass the keyword argument ``absolute=True`` in the field declaration.
+To override the default scheme, pass the ``scheme`` keyword argument:
 
-    fields = {
+.. code-block:: python
+
+    model = {
         'uri': fields.Url('todo_resource', absolute=True)
         'https_uri': fields.Url('todo_resource', absolute=True, scheme='https')
     }
 
+
 Complex Structures
 ------------------
 
-You can have a flat structure that :meth:`marshal` will
-transform to a nested structure ::
+You can have a flat structure that :func:`marshal` will transform to a nested structure:
+
+.. code-block:: python
 
     >>> from flask_restplus import fields, marshal
     >>> import json
@@ -179,9 +195,9 @@ transform to a nested structure ::
     '{"name": "bob", "address": {"line 1": "123 fake street", "line 2": "", "state": "NY", "zip": "10468", "city": "New York"}}'
 
 .. note ::
-    The address field doesn't actually exist on the data object, but any of
-    the sub-fields can access attributes directly from the object as if they
-    were not nested.
+    The address field doesn't actually exist on the data object,
+    but any of the sub-fields can access attributes directly from the object
+    as if they were not nested.
 
 .. _list-field:
 
@@ -228,24 +244,27 @@ structures and render them appropriately. ::
     >>> json.dumps(marshal_with(data, resource_fields))
     '{"billing_address": {"line 1": "123 fake street", "line 2": null, "state": "NY", "zip": "10468", "city": "New York"}, "name": "bob", "shipping_address": {"line 1": "555 nowhere", "line 2": null, "state": "NY", "zip": "10468", "city": "New York"}}'
 
-This example uses two ``Nested`` fields. The ``Nested`` constructor takes a
-dict of fields to render as sub-fields.input The important difference between
-the ``Nested`` constructor and nested dicts (previous example), is the context
-for attributes. In this example, ``billing_address`` is a complex object that
-has its own fields and the context passed to the nested field is the sub-object
-instead of the original ``data`` object. In other words:
-``data.billing_address.addr1`` is in scope here, whereas in the previous
-example ``data.addr1`` was the location attribute. Remember: ``Nested`` and
-``List`` objects create a new scope for attributes.
+This example uses two :class:`~fields.Nested` fields.
+The :class:`~fields.Nested` constructor takes a dict of fields to render as sub-fields.input.
+The important difference between the :class:`~fields.Nested` constructor and nested dicts (previous example),
+is the context for attributes.
+In this example,
+``billing_address`` is a complex object that has its own fields and
+the context passed to the nested field is the sub-object instead of the original ``data`` object.
+In other words:
+``data.billing_address.addr1`` is in scope here,
+whereas in the previous example ``data.addr1`` was the location attribute.
+Remember: :class:`~fields.Nested` and :class:`~fields.List` objects create a new scope for attributes.
 
-Use :class:`~fields.Nested` with :class:`~fields.List` to marshal lists of more
-complex objects: ::
+Use :class:`~fields.Nested` with :class:`~fields.List` to marshal lists of more complex objects:
 
-    user_fields = {
+.. code-block:: python
+
+    user_fields = api.model('User', {
         'id': fields.Integer,
         'name': fields.String,
-    }
+    })
 
-    user_list_fields = {
-        fields.List(fields.Nested(user_fields)),
-    }
+    user_list_fields = api.model('UserList', {
+        'users': fields.List(fields.Nested(user_fields)),
+    })
